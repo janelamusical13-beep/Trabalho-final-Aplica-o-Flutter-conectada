@@ -1,0 +1,96 @@
+name: Build Release APK & AAB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: diario_caminhadas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter test
+      - name: Configure release signing outside Git
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-key.jks
+          cat << PROPERTIES > android/key.properties
+          storeFile=release-key.jks
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          PROPERTIES
+      - name: Wire signing config in build.gradle.kts if present
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            python3 - << 'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          txt = p.read_text()
+          if "key.properties" not in txt:
+              helper = '''
+          import java.util.Properties
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(keystorePropertiesFile.inputStream())
+          }
+          '''
+              signing = '''
+                  signingConfigs {
+                      create("release") {
+                          if (keystorePropertiesFile.exists()) {
+                              keyAlias = keystoreProperties.getProperty("keyAlias")
+                              keyPassword = keystoreProperties.getProperty("keyPassword")
+                              storeFile = file(keystoreProperties.getProperty("storeFile"))
+                              storePassword = keystoreProperties.getProperty("storePassword")
+                          }
+                      }
+                  }
+          '''
+              txt = helper + txt
+              if "buildTypes {" in txt:
+                  txt = txt.replace(
+                      "buildTypes {",
+                      signing.strip() + "\n\n    buildTypes {",
+                      1,
+                  )
+              txt = txt.replace(
+                  "release {\n                signingConfig = signingConfigs.getByName(\"debug\")",
+                  "release {\n                signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName(\"release\") else signingConfigs.getByName(\"debug\")",
+              )
+              p.write_text(txt)
+          PY
+          fi
+      - run: flutter build apk --release
+      - run: flutter build appbundle --release
+      - name: Generate SHA-256 checksums
+        run: |
+          sha256sum \
+            build/app/outputs/flutter-apk/app-release.apk \
+            build/app/outputs/bundle/release/app-release.aab \
+            > sha256_checksums.txt
+          cat sha256_checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diario-caminhadas-release
+          path: |
+            diario_caminhadas/build/app/outputs/flutter-apk/app-release.apk
+            diario_caminhadas/build/app/outputs/bundle/release/app-release.aab
+            diario_caminhadas/sha256_checksums.txt

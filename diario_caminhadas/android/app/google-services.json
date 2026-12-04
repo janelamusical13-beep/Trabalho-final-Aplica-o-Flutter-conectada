@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "367407179658",
+    "project_id": "diario-caminhadas-unilavras",
+    "storage_bucket": "diario-caminhadas-unilavras.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:367407179658:android:d1f46f99a23b2e153c0a73",
+        "android_client_info": {
+          "package_name": "br.unilavras.diario_caminhadas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAD3l3jL0oOEgAPsLer247gQZqbR6jZ8p0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
