@@ -21,7 +21,10 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).first, 'aluno@unilavras.edu.br');
+    await tester.enterText(
+      find.byType(TextField).first,
+      'aluno@unilavras.edu.br',
+    );
     await tester.enterText(find.byType(TextField).last, 'senha123456');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Entrar'));
     await tester.pump();
