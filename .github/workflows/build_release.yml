@@ -11,7 +11,7 @@ jobs:
         working-directory: diario_caminhadas
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -36,6 +36,48 @@ jobs:
           keyPassword=$KEY_PASSWORD
           keyAlias=$KEY_ALIAS
           PROPERTIES
+      - name: Wire signing config in build.gradle.kts if present
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            python3 - << 'PY'
+from pathlib import Path
+p = Path("android/app/build.gradle.kts")
+txt = p.read_text()
+if "key.properties" not in txt:
+    helper = '''
+import java.util.Properties
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(keystorePropertiesFile.inputStream())
+}
+'''
+    signing = '''
+        signingConfigs {
+            create("release") {
+                if (keystorePropertiesFile.exists()) {
+                    keyAlias = keystoreProperties.getProperty("keyAlias")
+                    keyPassword = keystoreProperties.getProperty("keyPassword")
+                    storeFile = file(keystoreProperties.getProperty("storeFile"))
+                    storePassword = keystoreProperties.getProperty("storePassword")
+                }
+            }
+        }
+'''
+    txt = helper + txt
+    if "buildTypes {" in txt:
+        txt = txt.replace(
+            "buildTypes {",
+            signing.strip() + "\n\n    buildTypes {",
+            1,
+        )
+    txt = txt.replace(
+        "release {\n                signingConfig = signingConfigs.getByName(\"debug\")",
+        "release {\n                signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName(\"release\") else signingConfigs.getByName(\"debug\")",
+    )
+    p.write_text(txt)
+PY
+          fi
       - run: flutter build apk --release
       - run: flutter build appbundle --release
       - name: Generate SHA-256 checksums
